@@ -24,3 +24,8 @@ our own taste).
   liked show a real object large, in colours of their own, and say their answer in the headline. The dark field maps share one
   typeface, one near-black ground and one kind of headline ("…, mapped"), then give 40 to 90 words before anything to press. The
   Robert Moses atlas opens on an empty map. This is our own taste, looking at our own pages, not a reader test.
+- **2026-12-26, the test.** A fresh Opus helper got only this skill and "why do airplane windows have round corners?". Its page says the answer
+  in the headline, lets you round the corner on the first screen, and uses real photographs of the wreck. It went from 1,321 words to 1,191
+  in the last cut, and the second reader's one-sentence summary matched the headline. What it tripped over is fixed: a word minimum that
+  fought the cut, doubts in small notes that the reader wanted gone, no question about what confused, and `gen-image`'s mascot script.
+  One page, judged by us; the changed wording has not been tested on a second one.
