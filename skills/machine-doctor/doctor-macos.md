@@ -157,6 +157,14 @@ Report first, ask, then act (Safety Rules in SKILL.md).
 | Finder             | `killall Finder`                                      | Relaunches itself                                                                                              |
 | Browser            | quit, or `pkill -9 -f '/Applications/<Browser>.app/'` | Force-kill only on request; it offers tab restore on relaunch                                                  |
 | WindowServer (GBs) | log out and back in                                   | Long-uptime leak; killing it logs the user out anyway                                                          |
+| fseventsd (GBs)    | `sudo killall fseventsd` (the user types it)          | Between builds. macOS restarts it at once; no reboot. See below                                                |
+
+**`fseventsd` that only grows.** macOS's file watcher normally takes tens of MB. On a Mac that runs many builds and
+simulator tests it can climb to tens of GB, keep a core busy and fill the swap, and it does not come down when the load
+ends. One Mac went from 10 MB to 35 GB within five days. `ps` hides most of it, because it is compressed; measure with
+`/usr/bin/top -l 1 -pid $(pgrep -x fseventsd) -stats command,mem`. `launchctl kickstart` is refused by SIP. If `killall`
+leaves the same PID running after ten seconds, `sudo kill -9` that PID. Apple has no fix as of macOS 27.2. More
+measurements: [fseventsd-runaway](https://github.com/talkstream/fseventsd-runaway).
 
 Bash-tool note: an `osascript quit` that hangs blocks the whole command until its
 timeout. Run app quits one per command, or give them a short `timeout`.
@@ -332,3 +340,53 @@ Grep automation configs for the calls that do: `pmset sleepnow`,
 it to a Monitor for the session; it prints only on transitions. On macOS a
 spike also fires on **critical** memory pressure; warn-level pressure alone does
 not (it can last for hours and would bury real spikes).
+
+---
+
+## 7. Leftovers of deleted apps
+
+```bash
+~/.claude/skills/machine-doctor/tools/machine_doctor.py stale
+```
+
+Lists login items, launch agents/daemons and privacy grants whose program is gone.
+A grant left behind is worth removing: anything that later installs under the same
+bundle ID may inherit it. `snapshot` warns about the same items, except denials.
+
+It also lists **rogue** background programs: launchd starts them, they still exist, but
+no app in Applications and no Homebrew package owns them. That is what a `curl | sh`
+installer leaves (example: `lume`, a VM server nobody had used for nine months). To
+keep one, add its vendor to `KNOWN_VENDORS` in `tools/md_stale.py`. Before removing
+one, look for its data too: VM images can be tens of GB. Cron jobs are checked the same
+way: `lume` had one, and neither Login Items nor `launchctl` shows them.
+
+Ownership is judged by name: a background program whose label shares its first two parts with
+an installed app (`com.google.…`) counts as that app's. Something hiding on purpose can pick such
+a label, so this is a tidiness check, not a malware scan.
+
+**Ask first, and check that the item is really dead.** A missing program can also
+mean a script that moved or a branch that was never merged; then restore it instead.
+
+| Leftover              | Remove with                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------ |
+| Login item            | `osascript -e 'tell application "System Events" to delete login item "X"'`                 |
+| Launch agent          | `launchctl bootout gui/$(id -u)/<label>`, then move the plist to the Trash                 |
+| Launch daemon         | the same with `sudo` and `system/<label>`                                                  |
+| Grant, app gone       | System Settings → Privacy & Security → the category → select it → `−`                      |
+| Grant, app still here | `tccutil reset <service> <bundle-id>`; it fails with "No such bundle identifier" once gone |
+
+**macOS 27 has no page called Accessibility**: it is now _Device Control and Data Access_.
+Open it directly, since it is hard to find:
+
+```bash
+open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+```
+
+**Files** the app left in `~/Library` are listed too. Move them to a dated folder in
+`~/.Trash` rather than deleting: browsers keep logins and history there. Look by hand for
+folders named after the app (`Application Support/Arc`); only bundle IDs are matched.
+
+`tccutil` only works while the app is installed, so **reset an app's grants before
+deleting it**. Registering an empty stand-in app with the same bundle ID does not help
+`tccutil` either (tried on macOS 27). `sudo sfltool dumpbtm` prints macOS's own record of
+background items; it shows home folders as `/Users/<uid>/…`, which does not mean the path is missing.

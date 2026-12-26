@@ -18,6 +18,7 @@ from md_probe import (
     fmt_age,
     thermal_name,
 )
+from md_stale import StaleItem
 
 # The human's own tmux sockets. Never a Gas City leak — flagging these trains
 # the reader to ignore the tool.
@@ -48,6 +49,9 @@ DISK_FAIL_PCT = 95
 VM_MEM_WARN_PCT = 50
 # WindowServer footprint past this is the long-uptime leak; logout resets it.
 WINDOWSERVER_WARN_KB = 2 * 1024 * 1024
+# macOS's file watcher runs in tens of MB (Apple's own soft limit is 30). Under
+# many builds and simulator tests it only grows: 10 MB to 35 GB in five days.
+FSEVENTSD_WARN_KB = 1024 * 1024
 # Each booted iOS/watchOS simulator runs a whole OS worth of daemons; eight
 # booted at once meant 2,400 processes and load ~980 on a 16GB laptop.
 BOOTED_SIMS_WARN = 3
@@ -95,6 +99,10 @@ class HostFacts:
     booted_sims: list[str] = field(default_factory=list)  # macOS simulator names
     sim_posters_kb: dict[str, int] = field(default_factory=dict)  # sim name -> KB
     sim_mem_kb: int = 0  # macOS: footprint of everything under CoreSimulator
+    stale_items: list[StaleItem] = field(default_factory=list)  # macOS
+    stale_unchecked: list[str] = field(
+        default_factory=list
+    )  # checks that could not run
 
 
 def classify_dolt(cwd: str) -> str:
@@ -288,6 +296,7 @@ def generic_findings(facts: HostFacts) -> list[Finding]:
     out += vm_findings(facts)
     out += power_findings(facts)
     out += sim_findings(facts)
+    out += stale_item_findings(facts)
     return out
 
 
@@ -325,6 +334,14 @@ def memory_findings(facts: HostFacts) -> list[Finding]:
                     "warn",
                     f"WindowServer footprint {p.rss_kb // 1024}MB — long-uptime leak; "
                     "logging out and back in resets it",
+                )
+            )
+        if p.comm == "fseventsd" and p.rss_kb > FSEVENTSD_WARN_KB:
+            out.append(
+                Finding(
+                    "warn",
+                    f"fseventsd holds {p.rss_kb / 1048576:.1f}GB, normal is under 0.1GB, and it "
+                    "never shrinks — `sudo killall fseventsd` between builds; macOS restarts it",
                 )
             )
     return out
@@ -391,6 +408,47 @@ def sim_findings(facts: HostFacts) -> list[Finding]:
             )
         )
     return out
+
+
+def stale_item_findings(facts: HostFacts) -> list[Finding]:
+    """Leftovers of deleted apps. A denial gives nothing access and files only
+    take space, so neither is counted; `stale` still lists them."""
+    out: list[Finding] = []
+    if facts.stale_unchecked:
+        out.append(
+            Finding(
+                "note",
+                f"leftovers of deleted apps: {' and '.join(facts.stale_unchecked)} "
+                "not checked, no permission to read them",
+            )
+        )
+    rogue = [i.label for i in facts.stale_items if i.kind == "rogue"]
+    if rogue:
+        out.append(
+            Finding(
+                "warn",
+                f"{len(rogue)} background program{'s' * (len(rogue) > 1)} that no installed app or Homebrew "
+                f"package owns ({', '.join(rogue)}) — `machine_doctor.py stale`",
+            )
+        )
+    items = [
+        i
+        for i in facts.stale_items
+        if i.kind not in ("privacy denial", "rogue", "files")
+    ]
+    if not items:
+        return out
+    names = list(dict.fromkeys(i.label for i in items))
+    shown = ", ".join(names[:5]) + (", …" if len(names) > 5 else "")
+    s = "" if len(items) == 1 else "s"
+    return [
+        *out,
+        Finding(
+            "warn",
+            f"{len(items)} leftover{s} of deleted apps in login items, launch "
+            f"items, cron jobs or privacy grants ({shown}) — `machine_doctor.py stale` lists them",
+        ),
+    ]
 
 
 def power_findings(facts: HostFacts) -> list[Finding]:
