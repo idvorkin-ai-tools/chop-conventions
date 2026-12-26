@@ -20,3 +20,7 @@ our own taste).
 
 - **2026-12-24.** Log started. X was searched for people who had used explainer skills. Most posts were by the makers. Nobody showed
   a page made with Google's skills, so its praise is for the idea and the examples.
+- **2026-12-26.** Looked at the first screens of fifteen of our pages at 390 and 1280, and three all the way down. The ones people
+  liked show a real object large, in colours of their own, and say their answer in the headline. The dark field maps share one
+  typeface, one near-black ground and one kind of headline ("…, mapped"), then give 40 to 90 words before anything to press. The
+  Robert Moses atlas opens on an empty map. This is our own taste, looking at our own pages, not a reader test.
